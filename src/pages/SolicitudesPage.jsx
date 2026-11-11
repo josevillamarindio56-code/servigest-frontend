@@ -1,0 +1,499 @@
+// Gestión de Solicitudes: Listado, Filtros, Creación, Detalle, Historial y Cambio de Estado (I3 & I2)
+import React, { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import apiClient, { extraerMensajeError } from '../api/client';
+
+const TRANSICIONES_POR_ESTADO = {
+  registrada: ['aprobada', 'asignada', 'cancelada'],
+  aprobada: ['asignada', 'cancelada'],
+  asignada: ['en_proceso', 'pendiente_informacion', 'cancelada'],
+  en_proceso: ['pendiente_informacion', 'resuelta', 'cancelada'],
+  pendiente_informacion: ['en_proceso', 'cancelada'],
+  resuelta: ['cerrada', 'en_proceso'],
+  cerrada: [],
+  cancelada: [],
+};
+
+export default function SolicitudesPage() {
+  const { usuario } = useAuth();
+  const rol = usuario?.rol || '';
+
+  const [solicitudes, setSolicitudes] = useState([]);
+  const [totalPaginas, setTotalPaginas] = useState(1);
+  const [page, setPage] = useState(1);
+  const [filtroEstado, setFiltroEstado] = useState('');
+  const [filtroPrioridad, setFiltroPrioridad] = useState('');
+  const [filtroPlazo, setFiltroPlazo] = useState('');
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
+
+  // Catálogos para crear solicitud
+  const [categorias, setCategorias] = useState([]);
+  const [clientes, setClientes] = useState([]);
+  const [sedes, setSedes] = useState([]);
+
+  // Modal de Nueva Solicitud
+  const [mostrarNueva, setMostrarNueva] = useState(false);
+  const [formNueva, setFormNueva] = useState({
+    clienteId: usuario?.clienteId || '',
+    sedeId: '',
+    categoriaId: '',
+    prioridad: 'alta',
+    descripcion: '',
+    equipoAfectado: '',
+  });
+  const [errorNueva, setErrorNueva] = useState('');
+
+  // Modal de Detalle + Historial + Cambio de Estado
+  const [seleccionada, setSeleccionada] = useState(null);
+  const [historial, setHistorial] = useState([]);
+  const [estadoNuevo, setEstadoNuevo] = useState('');
+  const [resolucion, setResolucion] = useState('');
+  const [comentario, setComentario] = useState('');
+  const [mensajeEstado, setMensajeEstado] = useState('');
+  const [errorEstado, setErrorEstado] = useState('');
+
+  async function cargarSolicitudes() {
+    setCargando(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '10' });
+      if (filtroEstado) params.set('estado', filtroEstado);
+      if (filtroPrioridad) params.set('prioridad', filtroPrioridad);
+      if (filtroPlazo === 'vencidas') params.set('vencidas', 'true');
+      if (filtroPlazo === 'porVencer') params.set('porVencer', 'true');
+
+      const res = await apiClient.get(`/solicitudes?${params.toString()}`);
+      const d = res.data?.data || {};
+      setSolicitudes(d.solicitudes || []);
+      setTotalPaginas(d.totalPaginas || 1);
+    } catch (err) {
+      setError(extraerMensajeError(err));
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  useEffect(() => {
+    cargarSolicitudes();
+  }, [page, filtroEstado, filtroPrioridad, filtroPlazo]);
+
+  async function abrirModalNueva() {
+    setErrorNueva('');
+    try {
+      const [resCat, resCli] = await Promise.all([
+        apiClient.get('/categorias-servicio?activa=true'),
+        ['administrador', 'coordinador', 'cliente'].includes(rol) ? apiClient.get('/clientes?activo=true') : Promise.resolve({ data: { data: [] } }),
+      ]);
+      const cats = resCat.data?.data || [];
+      const clis = resCli.data?.data || [];
+      setCategorias(cats);
+      setClientes(clis);
+
+      const clienteInicial = usuario?.clienteId || clis[0]?.id || '';
+      const sedesIni = clis.find((c) => c.id === Number(clienteInicial))?.sedes || [];
+      setSedes(sedesIni);
+      setFormNueva({
+        clienteId: clienteInicial,
+        sedeId: sedesIni[0]?.id || '',
+        categoriaId: cats[0]?.id || '',
+        prioridad: 'alta',
+        descripcion: '',
+        equipoAfectado: '',
+      });
+      setMostrarNueva(true);
+    } catch (err) {
+      setError(extraerMensajeError(err));
+    }
+  }
+
+  function cambiarClienteNueva(cid) {
+    const cli = clientes.find((c) => c.id === Number(cid));
+    const listaSedes = cli?.sedes || [];
+    setSedes(listaSedes);
+    setFormNueva((f) => ({
+      ...f,
+      clienteId: cid,
+      sedeId: listaSedes[0]?.id || '',
+    }));
+  }
+
+  async function crearSolicitud(e) {
+    e.preventDefault();
+    setErrorNueva('');
+    try {
+      await apiClient.post('/solicitudes', {
+        clienteId: Number(formNueva.clienteId),
+        sedeId: Number(formNueva.sedeId),
+        categoriaId: Number(formNueva.categoriaId),
+        prioridad: formNueva.prioridad,
+        descripcion: formNueva.descripcion,
+        equipoAfectado: formNueva.equipoAfectado,
+      });
+      setMostrarNueva(false);
+      cargarSolicitudes();
+    } catch (err) {
+      setErrorNueva(extraerMensajeError(err));
+    }
+  }
+
+  async function verDetalle(id) {
+    setErrorEstado('');
+    setMensajeEstado('');
+    try {
+      const [resDet, resHist] = await Promise.all([
+        apiClient.get(`/solicitudes/${id}`),
+        apiClient.get(`/solicitudes/${id}/historial`),
+      ]);
+      const sol = resDet.data?.data;
+      setSeleccionada(sol);
+      setHistorial(resHist.data?.data || []);
+      const opciones = TRANSICIONES_POR_ESTADO[sol?.estado?.nombre] || [];
+      setEstadoNuevo(opciones[0] || '');
+      setResolucion(sol?.resolucion || '');
+      setComentario('');
+    } catch (err) {
+      setError(extraerMensajeError(err));
+    }
+  }
+
+  async function aplicarCambioEstado(e) {
+    e.preventDefault();
+    setErrorEstado('');
+    setMensajeEstado('');
+    try {
+      await apiClient.patch(`/solicitudes/${seleccionada.id}/estado`, {
+        estadoNuevo,
+        resolucion: resolucion || undefined,
+        comentario: comentario || undefined,
+      });
+      setMensajeEstado('Estado actualizado y registrado en auditoría.');
+      await verDetalle(seleccionada.id);
+      cargarSolicitudes();
+    } catch (err) {
+      setErrorEstado(extraerMensajeError(err));
+    }
+  }
+
+  const puedeCrear = ['cliente', 'coordinador', 'administrador'].includes(rol);
+  const puedeCambiarEstado = ['administrador', 'coordinador', 'tecnico'].includes(rol);
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <div>
+          <h1 style={{ fontSize: '1.45rem' }}>Solicitudes de Servicio Técnico</h1>
+          <p style={{ color: '#64748b', fontSize: '0.9rem' }}>
+            Plazos calculados en el backend e historial inalterable de cambios de estado.
+          </p>
+        </div>
+        {puedeCrear && (
+          <button type="button" className="btn btn-primary" onClick={abrirModalNueva}>
+            + Nueva Solicitud
+          </button>
+        )}
+      </div>
+
+      {error && <div className="alert alert-error">{error}</div>}
+
+      {/* Barra de filtros */}
+      <div className="card" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div>
+          <label className="form-label">Estado</label>
+          <select className="form-control" value={filtroEstado} onChange={(e) => { setPage(1); setFiltroEstado(e.target.value); }}>
+            <option value="">Todos los estados</option>
+            <option value="registrada">Registrada</option>
+            <option value="aprobada">Aprobada</option>
+            <option value="asignada">Asignada</option>
+            <option value="en_proceso">En proceso</option>
+            <option value="pendiente_informacion">Pendiente información</option>
+            <option value="resuelta">Resuelta</option>
+            <option value="cerrada">Cerrada</option>
+            <option value="cancelada">Cancelada</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="form-label">Prioridad</label>
+          <select className="form-control" value={filtroPrioridad} onChange={(e) => { setPage(1); setFiltroPrioridad(e.target.value); }}>
+            <option value="">Todas</option>
+            <option value="critica">Crítica (4h)</option>
+            <option value="alta">Alta (24h)</option>
+            <option value="media">Media (72h)</option>
+            <option value="baja">Baja (168h)</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="form-label">Estado de Plazo</label>
+          <select className="form-control" value={filtroPlazo} onChange={(e) => { setPage(1); setFiltroPlazo(e.target.value); }}>
+            <option value="">Todos</option>
+            <option value="porVencer">Próximas a vencer (&le; 4h)</option>
+            <option value="vencidas">Vencidas</option>
+          </select>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={() => {
+            setFiltroEstado('');
+            setFiltroPrioridad('');
+            setFiltroPlazo('');
+            setPage(1);
+          }}
+        >
+          Limpiar filtros
+        </button>
+      </div>
+
+      {/* Tabla de solicitudes */}
+      <div className="card table-responsive">
+        {cargando ? (
+          <p style={{ padding: '1rem', color: '#64748b' }}>Cargando solicitudes...</p>
+        ) : solicitudes.length === 0 ? (
+          <p style={{ padding: '1rem', color: '#64748b' }}>No se encontraron solicitudes con los filtros seleccionados.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Cliente / Sede</th>
+                <th>Categoría</th>
+                <th>Prioridad</th>
+                <th>Estado</th>
+                <th>Plazo / Vencimiento</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {solicitudes.map((s) => (
+                <tr key={s.id}>
+                  <td><strong>{s.codigo}</strong></td>
+                  <td>
+                    {s.cliente?.razonSocial} <br />
+                    <small style={{ color: '#64748b' }}>{s.sede?.nombre}</small>
+                  </td>
+                  <td>{s.categoria?.nombre}</td>
+                  <td>
+                    <span className={`badge ${s.prioridad?.nombre === 'critica' ? 'badge-danger' : s.prioridad?.nombre === 'alta' ? 'badge-warn' : 'badge-neutral'}`}>
+                      {s.prioridad?.nombre}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`badge ${s.estado?.esFinal ? 'badge-ok' : 'badge-rol'}`}>
+                      {s.estado?.nombre}
+                    </span>
+                  </td>
+                  <td>
+                    {s.plazo?.vencida ? (
+                      <span className="badge badge-danger">Vencida</span>
+                    ) : s.plazo?.proximaAVencer ? (
+                      <span className="badge badge-warn">Por vencer ({s.plazo?.horasRestantes}h)</span>
+                    ) : (
+                      <span className="badge badge-ok">En plazo</span>
+                    )}
+                    <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>
+                      Límite: {s.fechaLimite ? new Date(s.fechaLimite).toLocaleString() : 'N/A'}
+                    </div>
+                  </td>
+                  <td>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => verDetalle(s.id)}>
+                      Detalle / Historial
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {/* Paginación */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem' }}>
+          <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
+            Página {page} de {totalPaginas}
+          </span>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="button" className="btn btn-outline btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              Anterior
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" disabled={page >= totalPaginas} onClick={() => setPage((p) => p + 1)}>
+              Siguiente
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Modal: Registrar Nueva Solicitud */}
+      {mostrarNueva && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <h3 style={{ marginBottom: '1rem' }}>Registrar Nueva Solicitud</h3>
+            {errorNueva && <div className="alert alert-error">{errorNueva}</div>}
+
+            <form onSubmit={crearSolicitud}>
+              {rol !== 'cliente' && (
+                <div className="form-group">
+                  <label className="form-label">Cliente</label>
+                  <select className="form-control" value={formNueva.clienteId} onChange={(e) => cambiarClienteNueva(e.target.value)} required>
+                    {clientes.map((c) => (
+                      <option key={c.id} value={c.id}>{c.razonSocial} ({c.identificacion})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="form-group">
+                <label className="form-label">Sede</label>
+                <select className="form-control" value={formNueva.sedeId} onChange={(e) => setFormNueva({ ...formNueva, sedeId: e.target.value })} required>
+                  {sedes.map((s) => (
+                    <option key={s.id} value={s.id}>{s.nombre} — {s.direccion}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Categoría de Servicio</label>
+                <select className="form-control" value={formNueva.categoriaId} onChange={(e) => setFormNueva({ ...formNueva, categoriaId: e.target.value })} required>
+                  {categorias.map((c) => (
+                    <option key={c.id} value={c.id}>{c.nombre} ({c.especialidad?.nombre})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Prioridad</label>
+                <select className="form-control" value={formNueva.prioridad} onChange={(e) => setFormNueva({ ...formNueva, prioridad: e.target.value })}>
+                  <option value="baja">Baja (168 horas)</option>
+                  <option value="media">Media (72 horas)</option>
+                  <option value="alta">Alta (24 horas)</option>
+                  <option value="critica">Crítica (4 horas)</option>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Equipo afectado (opcional)</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={formNueva.equipoAfectado}
+                  onChange={(e) => setFormNueva({ ...formNueva, equipoAfectado: e.target.value })}
+                  placeholder="Ej. Split Inverter Sala Servidores AC-01"
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Descripción del problema *</label>
+                <textarea
+                  className="form-control"
+                  rows={3}
+                  value={formNueva.descripcion}
+                  onChange={(e) => setFormNueva({ ...formNueva, descripcion: e.target.value })}
+                  placeholder="Describe detalladamente la falla técnica..."
+                  required
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                <button type="button" className="btn btn-outline" onClick={() => setMostrarNueva(false)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  Registrar Solicitud
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Detalle, Cambio de Estado e Historial Inalterable */}
+      {seleccionada && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h3>Solicitud {seleccionada.codigo}</h3>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setSeleccionada(null)}>
+                Cerrar
+              </button>
+            </div>
+
+            <div style={{ fontSize: '0.9rem', marginBottom: '1rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+              <div><strong>Estado actual:</strong> <span className="badge badge-rol">{seleccionada.estado?.nombre}</span></div>
+              <div><strong>Prioridad:</strong> {seleccionada.prioridad?.nombre} ({seleccionada.prioridad?.plazoHoras}h)</div>
+              <div><strong>Cliente:</strong> {seleccionada.cliente?.razonSocial}</div>
+              <div><strong>Sede:</strong> {seleccionada.sede?.nombre}</div>
+              <div style={{ gridColumn: '1 / -1' }}><strong>Descripción:</strong> {seleccionada.descripcion}</div>
+              {seleccionada.resolucion && (
+                <div style={{ gridColumn: '1 / -1', background: '#f0fdf4', padding: '0.5rem', borderRadius: '0.4rem' }}>
+                  <strong>Resolución técnica:</strong> {seleccionada.resolucion}
+                </div>
+              )}
+            </div>
+
+            {puedeCambiarEstado && (TRANSICIONES_POR_ESTADO[seleccionada.estado?.nombre] || []).length > 0 && (
+              <form onSubmit={aplicarCambioEstado} style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1rem', marginBottom: '1rem' }}>
+                <h4 style={{ marginBottom: '0.5rem' }}>Cambiar Estado (Reglas de Negocio)</h4>
+                {errorEstado && <div className="alert alert-error">{errorEstado}</div>}
+                {mensajeEstado && <div className="alert alert-success">{mensajeEstado}</div>}
+
+                <div className="form-group">
+                  <label className="form-label">Nuevo estado permitido</label>
+                  <select className="form-control" value={estadoNuevo} onChange={(e) => setEstadoNuevo(e.target.value)}>
+                    {(TRANSICIONES_POR_ESTADO[seleccionada.estado?.nombre] || []).map((est) => (
+                      <option key={est} value={est}>{est}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {(estadoNuevo === 'resuelta' || estadoNuevo === 'cerrada') && (
+                  <div className="form-group">
+                    <label className="form-label">Resolución documentada (obligatoria para cerrar) *</label>
+                    <textarea
+                      className="form-control"
+                      rows={2}
+                      value={resolucion}
+                      onChange={(e) => setResolucion(e.target.value)}
+                      placeholder="Detalle el trabajo técnico realizado..."
+                    />
+                  </div>
+                )}
+
+                <div className="form-group">
+                  <label className="form-label">Comentario de auditoría</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={comentario}
+                    onChange={(e) => setComentario(e.target.value)}
+                    placeholder="Motivo o nota del cambio..."
+                  />
+                </div>
+
+                <button type="submit" className="btn btn-primary btn-sm">
+                  Guardar Cambio de Estado
+                </button>
+              </form>
+            )}
+
+            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1rem' }}>
+              <h4 style={{ marginBottom: '0.5rem' }}>Historial Inalterable de Auditoría ({historial.length})</h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {historial.map((h) => (
+                  <div key={h.id} style={{ padding: '0.6rem', background: '#f8fafc', borderRadius: '0.4rem', border: '1px solid #e2e8f0', fontSize: '0.84rem' }}>
+                    <div>
+                      <strong>{h.estadoAnterior ? `${h.estadoAnterior.nombre} → ` : 'Inicio → '} {h.estadoNuevo?.nombre}</strong>
+                      {' '}por <em>{h.usuario?.nombre}</em>
+                    </div>
+                    <div style={{ color: '#475569' }}>{h.comentario}</div>
+                    <div style={{ color: '#94a3b8', fontSize: '0.75rem' }}>{new Date(h.creadoEn).toLocaleString()}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
