@@ -8,7 +8,7 @@ Interfaz React (Vite) orientada a roles: administrador, coordinador, técnico y 
 
 ## Instalación local
 ```bash
-git clone <URL_DEL_REPO_FRONTEND>
+git clone https://github.com/josevillamarindio56-code/servigest-frontend.git
 cd servigest-frontend
 npm install
 cp .env.example .env      # en Windows CMD: copy .env.example .env
@@ -27,3 +27,11 @@ src/
   routes/       # rutas y rutas protegidas por rol
   utils/
 ```
+
+## Equipo
+| Integrante | Rol | Responsabilidad principal |
+|---|---|---|
+| José Villamar | I1 | BD, migraciones, seeds, autenticación JWT, recuperación de clave, perfiles y roles |
+| Joseph Chicaiza | I2 | Solicitudes, estados, historial inalterable, reglas de negocio y plazos |
+| Rubén García | I3 | Frontend React (Vite, Router, AuthContext, vistas por rol) |
+| Jonathan Vergara | I4 | Catálogos, clientes, sedes, técnicos, asignaciones, notificaciones y dashboard |

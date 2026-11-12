@@ -23,21 +23,21 @@ export default function Layout({ children }) {
 
         <nav className="nav-links">
           <NavLink to="/" end className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <span>📊</span> Panel Principal
+            Panel Principal
           </NavLink>
 
           <NavLink to="/solicitudes" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <span>🛠️</span> Solicitudes
+            Solicitudes
           </NavLink>
 
           {puedeVerCatalogos && (
             <NavLink to="/catalogos" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <span>🗂️</span> Catálogos y Directorio
+              Catálogos y Directorio
             </NavLink>
           )}
 
           <NavLink to="/perfil" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <span>👤</span> Mi Perfil
+            Mi Perfil
           </NavLink>
         </nav>
 

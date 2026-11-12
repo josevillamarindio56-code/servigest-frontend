@@ -1,4 +1,4 @@
-// Gestión de Catálogos, Clientes, Técnicos y Usuarios (I3 & I4 & I1)
+// Gestión de Catálogos, Clientes, Técnicos y Usuarios (I3 Rubén García, I4 Jonathan Vergara, I1 José Villamar)
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import apiClient, { extraerMensajeError } from '../api/client';
