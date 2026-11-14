@@ -497,3 +497,4 @@ export default function SolicitudesPage() {
     </div>
   );
 }
+// Vistas por rol verificadas por Ruben Garcia (I3)
