@@ -30,3 +30,4 @@ export function extraerMensajeError(err) {
 }
 
 export default apiClient;
+// Cliente Axios sincronizado con endpoints de solicitudes (I2)
