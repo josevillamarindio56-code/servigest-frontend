@@ -1,7 +1,8 @@
-// Gestión de Solicitudes: Listado, Filtros, Creación, Detalle, Historial y Cambio de Estado (I3 & I2)
+// Gestión Integral de Solicitudes: Filtros Combinados, Creación, Asignación de Técnicos,
+// Archivos Adjuntos, Reapertura Autorizada e Historial Inalterable (I3, I2, I1, I4 - Semana 2)
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import apiClient, { extraerMensajeError } from '../api/client';
+import apiClient, { API_BASE_URL, extraerMensajeError } from '../api/client';
 
 const TRANSICIONES_POR_ESTADO = {
   registrada: ['aprobada', 'asignada', 'cancelada'],
@@ -21,9 +22,15 @@ export default function SolicitudesPage() {
   const [solicitudes, setSolicitudes] = useState([]);
   const [totalPaginas, setTotalPaginas] = useState(1);
   const [page, setPage] = useState(1);
+
+  // Filtros combinados (Semana 2)
+  const [busquedaQ, setBusquedaQ] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('');
   const [filtroPrioridad, setFiltroPrioridad] = useState('');
   const [filtroPlazo, setFiltroPlazo] = useState('');
+  const [fechaDesde, setFechaDesde] = useState('');
+  const [fechaHasta, setFechaHasta] = useState('');
+
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
 
@@ -42,26 +49,49 @@ export default function SolicitudesPage() {
     descripcion: '',
     equipoAfectado: '',
   });
+  const [archivoInicial, setArchivoInicial] = useState(null);
   const [errorNueva, setErrorNueva] = useState('');
 
-  // Modal de Detalle + Historial + Cambio de Estado
+  // Modal de Detalle + Historial + Cambio de Estado + Asignación + Adjuntos + Reapertura
   const [seleccionada, setSeleccionada] = useState(null);
   const [historial, setHistorial] = useState([]);
+  const [asignacionesHist, setAsignacionesHist] = useState([]);
+  const [adjuntos, setAdjuntos] = useState([]);
+  const [tecnicosDisponibles, setTecnicosDisponibles] = useState([]);
+
   const [estadoNuevo, setEstadoNuevo] = useState('');
   const [resolucion, setResolucion] = useState('');
   const [comentario, setComentario] = useState('');
   const [mensajeEstado, setMensajeEstado] = useState('');
   const [errorEstado, setErrorEstado] = useState('');
 
+  // Estado para Asignación / Reasignación de Técnico (I4)
+  const [tecnicoSeleccionadoId, setTecnicoSeleccionadoId] = useState('');
+  const [justificacionAsignacion, setJustificacionAsignacion] = useState('');
+  const [errorAsignacion, setErrorAsignacion] = useState('');
+  const [mensajeAsignacion, setMensajeAsignacion] = useState('');
+
+  // Estado para Reapertura Autorizada (I1)
+  const [comentarioReapertura, setComentarioReapertura] = useState('');
+  const [errorReapertura, setErrorReapertura] = useState('');
+
+  // Estado para Subida de Adjuntos (I1)
+  const [archivoSubir, setArchivoSubir] = useState(null);
+  const [errorAdjunto, setErrorAdjunto] = useState('');
+  const [mensajeAdjunto, setMensajeAdjunto] = useState('');
+
   async function cargarSolicitudes() {
     setCargando(true);
     setError('');
     try {
       const params = new URLSearchParams({ page: String(page), limit: '10' });
+      if (busquedaQ.trim()) params.set('q', busquedaQ.trim());
       if (filtroEstado) params.set('estado', filtroEstado);
       if (filtroPrioridad) params.set('prioridad', filtroPrioridad);
       if (filtroPlazo === 'vencidas') params.set('vencidas', 'true');
       if (filtroPlazo === 'porVencer') params.set('porVencer', 'true');
+      if (fechaDesde) params.set('fechaDesde', fechaDesde);
+      if (fechaHasta) params.set('fechaHasta', fechaHasta);
 
       const res = await apiClient.get(`/solicitudes?${params.toString()}`);
       const d = res.data?.data || {};
@@ -76,14 +106,17 @@ export default function SolicitudesPage() {
 
   useEffect(() => {
     cargarSolicitudes();
-  }, [page, filtroEstado, filtroPrioridad, filtroPlazo]);
+  }, [page, filtroEstado, filtroPrioridad, filtroPlazo, fechaDesde, fechaHasta]);
 
   async function abrirModalNueva() {
     setErrorNueva('');
+    setArchivoInicial(null);
     try {
       const [resCat, resCli] = await Promise.all([
         apiClient.get('/categorias-servicio?activa=true'),
-        ['administrador', 'coordinador', 'cliente'].includes(rol) ? apiClient.get('/clientes?activo=true') : Promise.resolve({ data: { data: [] } }),
+        ['administrador', 'coordinador', 'cliente'].includes(rol)
+          ? apiClient.get('/clientes?activo=true')
+          : Promise.resolve({ data: { data: [] } }),
       ]);
       const cats = resCat.data?.data || [];
       const clis = resCli.data?.data || [];
@@ -118,11 +151,19 @@ export default function SolicitudesPage() {
     }));
   }
 
+  async function subirArchivoASolicitud(solicitudId, file) {
+    const fd = new FormData();
+    fd.append('archivo', file);
+    await apiClient.post(`/solicitudes/${solicitudId}/adjuntos`, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  }
+
   async function crearSolicitud(e) {
     e.preventDefault();
     setErrorNueva('');
     try {
-      await apiClient.post('/solicitudes', {
+      const res = await apiClient.post('/solicitudes', {
         clienteId: Number(formNueva.clienteId),
         sedeId: Number(formNueva.sedeId),
         categoriaId: Number(formNueva.categoriaId),
@@ -130,6 +171,10 @@ export default function SolicitudesPage() {
         descripcion: formNueva.descripcion,
         equipoAfectado: formNueva.equipoAfectado,
       });
+      const creada = res.data?.data;
+      if (archivoInicial && creada?.id) {
+        await subirArchivoASolicitud(creada.id, archivoInicial);
+      }
       setMostrarNueva(false);
       cargarSolicitudes();
     } catch (err) {
@@ -140,18 +185,39 @@ export default function SolicitudesPage() {
   async function verDetalle(id) {
     setErrorEstado('');
     setMensajeEstado('');
+    setErrorAsignacion('');
+    setMensajeAsignacion('');
+    setErrorReapertura('');
+    setErrorAdjunto('');
+    setMensajeAdjunto('');
+    setComentarioReapertura('');
+    setJustificacionAsignacion('');
+    setArchivoSubir(null);
+
     try {
-      const [resDet, resHist] = await Promise.all([
+      const [resDet, resHist, resAdj, resAsig] = await Promise.all([
         apiClient.get(`/solicitudes/${id}`),
         apiClient.get(`/solicitudes/${id}/historial`),
+        apiClient.get(`/solicitudes/${id}/adjuntos`),
+        apiClient.get(`/solicitudes/${id}/asignaciones`),
       ]);
       const sol = resDet.data?.data;
       setSeleccionada(sol);
       setHistorial(resHist.data?.data || []);
+      setAdjuntos(resAdj.data?.data || []);
+      setAsignacionesHist(resAsig.data?.data || []);
+
       const opciones = TRANSICIONES_POR_ESTADO[sol?.estado?.nombre] || [];
       setEstadoNuevo(opciones[0] || '');
       setResolucion(sol?.resolucion || '');
       setComentario('');
+
+      if (['administrador', 'coordinador'].includes(rol)) {
+        const resTec = await apiClient.get('/tecnicos');
+        const listaTec = (resTec.data?.data || []).filter((t) => t.activo && t.disponible);
+        setTecnicosDisponibles(listaTec);
+        setTecnicoSeleccionadoId(listaTec[0]?.id || '');
+      }
     } catch (err) {
       setError(extraerMensajeError(err));
     }
@@ -175,29 +241,113 @@ export default function SolicitudesPage() {
     }
   }
 
+  async function asignarOReasignarTecnico(e) {
+    e.preventDefault();
+    setErrorAsignacion('');
+    setMensajeAsignacion('');
+    try {
+      await apiClient.post(`/solicitudes/${seleccionada.id}/asignaciones`, {
+        tecnicoId: Number(tecnicoSeleccionadoId),
+        justificacion: justificacionAsignacion,
+      });
+      setMensajeAsignacion('Técnico asignado y notificado correctamente.');
+      await verDetalle(seleccionada.id);
+      cargarSolicitudes();
+    } catch (err) {
+      setErrorAsignacion(extraerMensajeError(err));
+    }
+  }
+
+  async function ejecutarReapertura(e) {
+    e.preventDefault();
+    setErrorReapertura('');
+    try {
+      await apiClient.post(`/solicitudes/${seleccionada.id}/reabrir`, {
+        comentario: comentarioReapertura,
+      });
+      setMensajeEstado('Solicitud reabierta exitosamente a estado en_proceso.');
+      await verDetalle(seleccionada.id);
+      cargarSolicitudes();
+    } catch (err) {
+      setErrorReapertura(extraerMensajeError(err));
+    }
+  }
+
+  async function manejarSubidaAdjunto(e) {
+    e.preventDefault();
+    setErrorAdjunto('');
+    setMensajeAdjunto('');
+    if (!archivoSubir) {
+      setErrorAdjunto('Selecciona un archivo antes de subir.');
+      return;
+    }
+    try {
+      await subirArchivoASolicitud(seleccionada.id, archivoSubir);
+      setMensajeAdjunto('Archivo adjunto subido correctamente.');
+      setArchivoSubir(null);
+      const resAdj = await apiClient.get(`/solicitudes/${seleccionada.id}/adjuntos`);
+      setAdjuntos(resAdj.data?.data || []);
+    } catch (err) {
+      setErrorAdjunto(extraerMensajeError(err));
+    }
+  }
+
+  async function descargarAdjunto(adj) {
+    try {
+      const res = await apiClient.get(`/adjuntos/${adj.id}`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', adj.nombreArchivo || `adjunto_${adj.id}`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (err) {
+      setErrorAdjunto(extraerMensajeError(err));
+    }
+  }
+
   const puedeCrear = ['cliente', 'coordinador', 'administrador'].includes(rol);
   const puedeCambiarEstado = ['administrador', 'coordinador', 'tecnico'].includes(rol);
+  const puedeAsignarYReabrir = ['administrador', 'coordinador'].includes(rol);
 
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <h1 style={{ fontSize: '1.45rem' }}>Solicitudes de Servicio Técnico</h1>
+          <h1 style={{ fontSize: '1.45rem', fontWeight: 700 }}>Solicitudes de Servicio Técnico</h1>
           <p style={{ color: '#64748b', fontSize: '0.9rem' }}>
-            Plazos calculados en el backend e historial inalterable de cambios de estado.
+            Ciclo completo: registro, asignación justificada, atención, adjuntos, cierre, reapertura y auditoría.
           </p>
         </div>
         {puedeCrear && (
           <button type="button" className="btn btn-primary" onClick={abrirModalNueva}>
-            + Nueva Solicitud
+            Nueva Solicitud
           </button>
         )}
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
 
-      {/* Barra de filtros */}
-      <div className="card" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      {/* Barra de filtros combinados (Semana 2) */}
+      <div className="card" style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div style={{ flex: '1 1 200px' }}>
+          <label className="form-label">Buscar por código o texto</label>
+          <div style={{ display: 'flex', gap: '0.4rem' }}>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Ej. SOL-2026 o compresor..."
+              value={busquedaQ}
+              onChange={(e) => setBusquedaQ(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && cargarSolicitudes()}
+            />
+            <button type="button" className="btn btn-outline" onClick={() => { setPage(1); cargarSolicitudes(); }}>
+              Buscar
+            </button>
+          </div>
+        </div>
+
         <div>
           <label className="form-label">Estado</label>
           <select className="form-control" value={filtroEstado} onChange={(e) => { setPage(1); setFiltroEstado(e.target.value); }}>
@@ -225,7 +375,7 @@ export default function SolicitudesPage() {
         </div>
 
         <div>
-          <label className="form-label">Estado de Plazo</label>
+          <label className="form-label">Plazo SLA</label>
           <select className="form-control" value={filtroPlazo} onChange={(e) => { setPage(1); setFiltroPlazo(e.target.value); }}>
             <option value="">Todos</option>
             <option value="porVencer">Próximas a vencer (&le; 4h)</option>
@@ -233,17 +383,30 @@ export default function SolicitudesPage() {
           </select>
         </div>
 
+        <div>
+          <label className="form-label">Desde</label>
+          <input type="date" className="form-control" value={fechaDesde} onChange={(e) => { setPage(1); setFechaDesde(e.target.value); }} />
+        </div>
+
+        <div>
+          <label className="form-label">Hasta</label>
+          <input type="date" className="form-control" value={fechaHasta} onChange={(e) => { setPage(1); setFechaHasta(e.target.value); }} />
+        </div>
+
         <button
           type="button"
           className="btn btn-outline"
           onClick={() => {
+            setBusquedaQ('');
             setFiltroEstado('');
             setFiltroPrioridad('');
             setFiltroPlazo('');
+            setFechaDesde('');
+            setFechaHasta('');
             setPage(1);
           }}
         >
-          Limpiar filtros
+          Limpiar
         </button>
       </div>
 
@@ -260,6 +423,7 @@ export default function SolicitudesPage() {
                 <th>Código</th>
                 <th>Cliente / Sede</th>
                 <th>Categoría</th>
+                <th>Técnico Activo</th>
                 <th>Prioridad</th>
                 <th>Estado</th>
                 <th>Plazo / Vencimiento</th>
@@ -267,50 +431,59 @@ export default function SolicitudesPage() {
               </tr>
             </thead>
             <tbody>
-              {solicitudes.map((s) => (
-                <tr key={s.id}>
-                  <td><strong>{s.codigo}</strong></td>
-                  <td>
-                    {s.cliente?.razonSocial} <br />
-                    <small style={{ color: '#64748b' }}>{s.sede?.nombre}</small>
-                  </td>
-                  <td>{s.categoria?.nombre}</td>
-                  <td>
-                    <span className={`badge ${s.prioridad?.nombre === 'critica' ? 'badge-danger' : s.prioridad?.nombre === 'alta' ? 'badge-warn' : 'badge-neutral'}`}>
-                      {s.prioridad?.nombre}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`badge ${s.estado?.esFinal ? 'badge-ok' : 'badge-rol'}`}>
-                      {s.estado?.nombre}
-                    </span>
-                  </td>
-                  <td>
-                    {s.plazo?.vencida ? (
-                      <span className="badge badge-danger">Vencida</span>
-                    ) : s.plazo?.proximaAVencer ? (
-                      <span className="badge badge-warn">Por vencer ({s.plazo?.horasRestantes}h)</span>
-                    ) : (
-                      <span className="badge badge-ok">En plazo</span>
-                    )}
-                    <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>
-                      Límite: {s.fechaLimite ? new Date(s.fechaLimite).toLocaleString() : 'N/A'}
-                    </div>
-                  </td>
-                  <td>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => verDetalle(s.id)}>
-                      Detalle / Historial
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {solicitudes.map((s) => {
+                const tecActivo = s.asignaciones?.[0]?.tecnico?.usuario?.nombre;
+                return (
+                  <tr key={s.id}>
+                    <td><strong>{s.codigo}</strong></td>
+                    <td>
+                      {s.cliente?.razonSocial} <br />
+                      <small style={{ color: '#64748b' }}>{s.sede?.nombre}</small>
+                    </td>
+                    <td>{s.categoria?.nombre}</td>
+                    <td>
+                      {tecActivo ? (
+                        <span style={{ fontWeight: 600, color: '#1e3a8a' }}>{tecActivo}</span>
+                      ) : (
+                        <span style={{ color: '#94a3b8', fontSize: '0.82rem' }}>Sin asignar</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className={`badge ${s.prioridad?.nombre === 'critica' ? 'badge-danger' : s.prioridad?.nombre === 'alta' ? 'badge-warn' : 'badge-neutral'}`}>
+                        {s.prioridad?.nombre}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`badge ${s.estado?.esFinal ? 'badge-ok' : 'badge-rol'}`}>
+                        {s.estado?.nombre}
+                      </span>
+                    </td>
+                    <td>
+                      {s.plazo?.vencida ? (
+                        <span className="badge badge-danger">Vencida</span>
+                      ) : s.plazo?.proximaAVencer ? (
+                        <span className="badge badge-warn">Por vencer ({s.plazo?.horasRestantes}h)</span>
+                      ) : (
+                        <span className="badge badge-ok">En plazo</span>
+                      )}
+                      <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '0.2rem' }}>
+                        Límite: {s.fechaLimite ? new Date(s.fechaLimite).toLocaleString() : 'N/A'}
+                      </div>
+                    </td>
+                    <td>
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => verDetalle(s.id)}>
+                        Gestionar / Detalle
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
 
-        {/* Paginación */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem' }}>
-          <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
+          <span style={{ fontSize: '0.84rem', color: '#64748b' }}>
             Página {page} de {totalPaginas}
           </span>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -324,11 +497,11 @@ export default function SolicitudesPage() {
         </div>
       </div>
 
-      {/* Modal: Registrar Nueva Solicitud */}
+      {/* Modal: Registrar Nueva Solicitud (con soporte de archivo adjunto) */}
       {mostrarNueva && (
         <div className="modal-backdrop">
           <div className="modal-card">
-            <h3 style={{ marginBottom: '1rem' }}>Registrar Nueva Solicitud</h3>
+            <h3 style={{ marginBottom: '1rem' }}>Registrar Nueva Solicitud de Servicio</h3>
             {errorNueva && <div className="alert alert-error">{errorNueva}</div>}
 
             <form onSubmit={crearSolicitud}>
@@ -394,6 +567,16 @@ export default function SolicitudesPage() {
                 />
               </div>
 
+              <div className="form-group">
+                <label className="form-label">Archivo adjunto opcional (PDF, PNG, JPG, TXT, DOCX — máx. 5 MB)</label>
+                <input
+                  type="file"
+                  className="form-control"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx"
+                  onChange={(e) => setArchivoInicial(e.target.files?.[0] || null)}
+                />
+              </div>
+
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
                 <button type="button" className="btn btn-outline" onClick={() => setMostrarNueva(false)}>
                   Cancelar
@@ -407,86 +590,221 @@ export default function SolicitudesPage() {
         </div>
       )}
 
-      {/* Modal: Detalle, Cambio de Estado e Historial Inalterable */}
+      {/* Modal: Detalle Completo, Asignación, Estados, Reapertura, Adjuntos e Historial */}
       {seleccionada && (
         <div className="modal-backdrop">
           <div className="modal-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <h3>Solicitud {seleccionada.codigo}</h3>
+              <div>
+                <h3 style={{ fontSize: '1.2rem' }}>Solicitud {seleccionada.codigo}</h3>
+                <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                  Registrada el {new Date(seleccionada.creadaEn).toLocaleString()}
+                </span>
+              </div>
               <button type="button" className="btn btn-outline btn-sm" onClick={() => setSeleccionada(null)}>
-                Cerrar
+                Cerrar ventana
               </button>
             </div>
 
-            <div style={{ fontSize: '0.9rem', marginBottom: '1rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+            <div className="section-box" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem', fontSize: '0.88rem' }}>
               <div><strong>Estado actual:</strong> <span className="badge badge-rol">{seleccionada.estado?.nombre}</span></div>
               <div><strong>Prioridad:</strong> {seleccionada.prioridad?.nombre} ({seleccionada.prioridad?.plazoHoras}h)</div>
               <div><strong>Cliente:</strong> {seleccionada.cliente?.razonSocial}</div>
               <div><strong>Sede:</strong> {seleccionada.sede?.nombre}</div>
+              <div><strong>Categoría:</strong> {seleccionada.categoria?.nombre}</div>
+              <div>
+                <strong>Técnico activo:</strong>{' '}
+                {seleccionada.asignaciones?.[0]?.tecnico?.usuario?.nombre || 'Sin asignar'}
+              </div>
               <div style={{ gridColumn: '1 / -1' }}><strong>Descripción:</strong> {seleccionada.descripcion}</div>
               {seleccionada.resolucion && (
-                <div style={{ gridColumn: '1 / -1', background: '#f0fdf4', padding: '0.5rem', borderRadius: '0.4rem' }}>
-                  <strong>Resolución técnica:</strong> {seleccionada.resolucion}
+                <div style={{ gridColumn: '1 / -1', background: '#dcfce7', padding: '0.55rem', borderRadius: '0.4rem', color: '#166534' }}>
+                  <strong>Resolución técnica documentada:</strong> {seleccionada.resolucion}
                 </div>
               )}
             </div>
 
-            {puedeCambiarEstado && (TRANSICIONES_POR_ESTADO[seleccionada.estado?.nombre] || []).length > 0 && (
-              <form onSubmit={aplicarCambioEstado} style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1rem', marginBottom: '1rem' }}>
-                <h4 style={{ marginBottom: '0.5rem' }}>Cambiar Estado (Reglas de Negocio)</h4>
-                {errorEstado && <div className="alert alert-error">{errorEstado}</div>}
-                {mensajeEstado && <div className="alert alert-success">{mensajeEstado}</div>}
+            {mensajeEstado && <div className="alert alert-success">{mensajeEstado}</div>}
 
-                <div className="form-group">
-                  <label className="form-label">Nuevo estado permitido</label>
-                  <select className="form-control" value={estadoNuevo} onChange={(e) => setEstadoNuevo(e.target.value)}>
-                    {(TRANSICIONES_POR_ESTADO[seleccionada.estado?.nombre] || []).map((est) => (
-                      <option key={est} value={est}>{est}</option>
-                    ))}
-                  </select>
-                </div>
+            {/* 1. Sección de Asignación y Reasignación Justificada de Técnicos (I4) */}
+            {puedeAsignarYReabrir && !['cerrada', 'cancelada'].includes(seleccionada.estado?.nombre) && (
+              <div className="section-box">
+                <h4 style={{ marginBottom: '0.6rem', fontSize: '0.95rem' }}>
+                  Asignar o Reasignar Técnico Especialista
+                </h4>
+                {errorAsignacion && <div className="alert alert-error">{errorAsignacion}</div>}
+                {mensajeAsignacion && <div className="alert alert-success">{mensajeAsignacion}</div>}
 
-                {(estadoNuevo === 'resuelta' || estadoNuevo === 'cerrada') && (
-                  <div className="form-group">
-                    <label className="form-label">Resolución documentada (obligatoria para cerrar) *</label>
-                    <textarea
-                      className="form-control"
-                      rows={2}
-                      value={resolucion}
-                      onChange={(e) => setResolucion(e.target.value)}
-                      placeholder="Detalle el trabajo técnico realizado..."
-                    />
+                <form onSubmit={asignarOReasignarTecnico}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div className="form-group">
+                      <label className="form-label">Técnico disponible (con carga actual)</label>
+                      <select
+                        className="form-control"
+                        value={tecnicoSeleccionadoId}
+                        onChange={(e) => setTecnicoSeleccionadoId(e.target.value)}
+                        required
+                      >
+                        {tecnicosDisponibles.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.usuario?.nombre} — Carga: {t.cargaActual ?? 0}/{t.cargaMaxima} ({(t.especialidades || []).map((e) => e.nombre).join(', ')})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">Justificación obligatoria de asignación *</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        value={justificacionAsignacion}
+                        onChange={(e) => setJustificacionAsignacion(e.target.value)}
+                        placeholder="Ej. Especialista en la categoría con menor carga"
+                        required
+                      />
+                    </div>
                   </div>
-                )}
-
-                <div className="form-group">
-                  <label className="form-label">Comentario de auditoría</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={comentario}
-                    onChange={(e) => setComentario(e.target.value)}
-                    placeholder="Motivo o nota del cambio..."
-                  />
-                </div>
-
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Guardar Cambio de Estado
-                </button>
-              </form>
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    {seleccionada.asignaciones?.length > 0 ? 'Confirmar Reasignación' : 'Asignar Técnico'}
+                  </button>
+                </form>
+              </div>
             )}
 
-            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1rem' }}>
-              <h4 style={{ marginBottom: '0.5rem' }}>Historial Inalterable de Auditoría ({historial.length})</h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {/* 2. Sección de Cambio de Estado (I2) */}
+            {puedeCambiarEstado && (TRANSICIONES_POR_ESTADO[seleccionada.estado?.nombre] || []).length > 0 && (
+              <div className="section-box">
+                <h4 style={{ marginBottom: '0.6rem', fontSize: '0.95rem' }}>Actualizar Estado de la Solicitud</h4>
+                {errorEstado && <div className="alert alert-error">{errorEstado}</div>}
+
+                <form onSubmit={aplicarCambioEstado}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div className="form-group">
+                      <label className="form-label">Nuevo estado permitido</label>
+                      <select className="form-control" value={estadoNuevo} onChange={(e) => setEstadoNuevo(e.target.value)}>
+                        {(TRANSICIONES_POR_ESTADO[seleccionada.estado?.nombre] || []).map((est) => (
+                          <option key={est} value={est}>{est}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">Comentario de auditoría</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        value={comentario}
+                        onChange={(e) => setComentario(e.target.value)}
+                        placeholder="Nota del cambio de estado..."
+                      />
+                    </div>
+                  </div>
+
+                  {(estadoNuevo === 'resuelta' || estadoNuevo === 'cerrada') && (
+                    <div className="form-group">
+                      <label className="form-label">Resolución técnica documentada (obligatoria para cerrar) *</label>
+                      <textarea
+                        className="form-control"
+                        rows={2}
+                        value={resolucion}
+                        onChange={(e) => setResolucion(e.target.value)}
+                        placeholder="Detalle el trabajo técnico realizado..."
+                      />
+                    </div>
+                  )}
+
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    Guardar Cambio de Estado
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* 3. Sección de Reapertura Autorizada cuando la solicitud está Cerrada (I1) */}
+            {puedeAsignarYReabrir && seleccionada.estado?.nombre === 'cerrada' && (
+              <div className="section-box" style={{ borderColor: '#f59e0b', background: '#fffbeb' }}>
+                <h4 style={{ marginBottom: '0.5rem', fontSize: '0.95rem', color: '#92400e' }}>
+                  Reapertura Autorizada de Solicitud Cerrada (Solo Coordinador / Administrador)
+                </h4>
+                {errorReapertura && <div className="alert alert-error">{errorReapertura}</div>}
+                <form onSubmit={ejecutarReapertura}>
+                  <div className="form-group">
+                    <label className="form-label">Motivo obligatorio de reapertura *</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={comentarioReapertura}
+                      onChange={(e) => setComentarioReapertura(e.target.value)}
+                      placeholder="Indique por qué se reabre la solicitud a en_proceso..."
+                      required
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    Reabrir Solicitud a En Proceso
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* 4. Sección de Archivos Adjuntos (I1) */}
+            <div className="section-box">
+              <h4 style={{ marginBottom: '0.6rem', fontSize: '0.95rem' }}>
+                Archivos Adjuntos ({adjuntos.length})
+              </h4>
+              {errorAdjunto && <div className="alert alert-error">{errorAdjunto}</div>}
+              {mensajeAdjunto && <div className="alert alert-success">{mensajeAdjunto}</div>}
+
+              <form onSubmit={manejarSubidaAdjunto} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+                <input
+                  type="file"
+                  className="form-control"
+                  style={{ maxWidth: '380px' }}
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx"
+                  onChange={(e) => setArchivoSubir(e.target.files?.[0] || null)}
+                />
+                <button type="submit" className="btn btn-outline btn-sm">
+                  Subir Adjunto
+                </button>
+              </form>
+
+              {adjuntos.length === 0 ? (
+                <div style={{ fontSize: '0.83rem', color: '#64748b' }}>No hay archivos adjuntos en esta solicitud.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  {adjuntos.map((a) => (
+                    <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ffffff', padding: '0.5rem 0.75rem', borderRadius: '0.4rem', border: '1px solid #e2e8f0', fontSize: '0.84rem' }}>
+                      <div>
+                        <strong>{a.nombreArchivo}</strong>{' '}
+                        <span style={{ color: '#64748b', fontSize: '0.76rem' }}>
+                          ({Math.max(1, Math.round((a.tamanoBytes || 0) / 1024))} KB — subido por {a.subidoPor?.nombre || 'Usuario'})
+                        </span>
+                      </div>
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => descargarAdjunto(a)}>
+                        Descargar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 5. Historial Inalterable de Auditoría (I2) */}
+            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '0.9rem' }}>
+              <h4 style={{ marginBottom: '0.6rem', fontSize: '0.95rem' }}>
+                Historial Inalterable de Auditoría ({historial.length})
+              </h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 {historial.map((h) => (
-                  <div key={h.id} style={{ padding: '0.6rem', background: '#f8fafc', borderRadius: '0.4rem', border: '1px solid #e2e8f0', fontSize: '0.84rem' }}>
+                  <div key={h.id} style={{ padding: '0.6rem 0.8rem', background: '#f8fafc', borderRadius: '0.45rem', border: '1px solid #e2e8f0', fontSize: '0.84rem' }}>
                     <div>
-                      <strong>{h.estadoAnterior ? `${h.estadoAnterior.nombre} → ` : 'Inicio → '} {h.estadoNuevo?.nombre}</strong>
+                      <strong>{h.estadoAnterior ? `${h.estadoAnterior.nombre} -> ` : 'Registro inicial -> '} {h.estadoNuevo?.nombre}</strong>
                       {' '}por <em>{h.usuario?.nombre}</em>
                     </div>
-                    <div style={{ color: '#475569' }}>{h.comentario}</div>
-                    <div style={{ color: '#94a3b8', fontSize: '0.75rem' }}>{new Date(h.creadoEn).toLocaleString()}</div>
+                    <div style={{ color: '#334155', marginTop: '0.15rem' }}>{h.comentario}</div>
+                    <div style={{ color: '#94a3b8', fontSize: '0.74rem', marginTop: '0.1rem' }}>
+                      {new Date(h.creadoEn).toLocaleString()}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -497,4 +815,3 @@ export default function SolicitudesPage() {
     </div>
   );
 }
-// Vistas por rol verificadas por Ruben Garcia (I3)

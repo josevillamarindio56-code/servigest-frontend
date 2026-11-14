@@ -364,4 +364,3 @@ export default function CatalogosPage() {
     </div>
   );
 }
-// Vista de catalogos sincronizada con endpoints de I4
