@@ -1,4 +1,4 @@
-// Gestión de Catálogos, Clientes, Técnicos y Usuarios (I3 Rubén García, I4 Jonathan Vergara, I1 José Villamar)
+// Pantalla 12/14 — Catálogos Técnicos y Parámetros Operativos SLA (CRUD Completo + Integridad 409)
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import apiClient, { extraerMensajeError } from '../api/client';
@@ -7,43 +7,37 @@ export default function CatalogosPage() {
   const { usuario } = useAuth();
   const esAdmin = usuario?.rol === 'administrador';
 
-  const [tab, setTab] = useState('especialidades');
   const [especialidades, setEspecialidades] = useState([]);
   const [categorias, setCategorias] = useState([]);
-  const [clientes, setClientes] = useState([]);
-  const [tecnicos, setTecnicos] = useState([]);
-  const [usuarios, setUsuarios] = useState([]);
+  const [prioridades, setPrioridades] = useState([]);
+
+  const [nuevaEsp, setNuevaEsp] = useState('');
+  const [nuevaCat, setNuevaCat] = useState({ nombre: '', especialidadId: '' });
+
+  // Edición de Parámetros SLA (Prioridades)
+  const [editPrioId, setEditPrioId] = useState(null);
+  const [plazoHorasEdit, setPlazoHorasEdit] = useState('');
+
+  // Edición de Categoría
+  const [editCat, setEditCat] = useState(null);
+
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
 
-  // Formularios rápidos
-  const [nuevaEsp, setNuevaEsp] = useState('');
-  const [nuevaCat, setNuevaCat] = useState({ nombre: '', especialidadId: '' });
-  const [nuevoCli, setNuevoCli] = useState({ nombre: '', correo: '', razonSocial: '', identificacion: '', telefono: '' });
-  const [nuevoTec, setNuevoTec] = useState({ nombre: '', correo: '', cargaMaxima: 5, especialidadId: '' });
-
-  async function cargarDatos() {
+  async function cargarCatalogos() {
     setError('');
     try {
-      const [rEsp, rCat, rCli, rTec] = await Promise.all([
+      const [rEsp, rCat, rPrio] = await Promise.all([
         apiClient.get('/especialidades'),
         apiClient.get('/categorias-servicio'),
-        apiClient.get('/clientes'),
-        apiClient.get('/tecnicos'),
+        apiClient.get('/prioridades'),
       ]);
       const esps = rEsp.data?.data || [];
       setEspecialidades(esps);
       setCategorias(rCat.data?.data || []);
-      setClientes(rCli.data?.data || []);
-      setTecnicos(rTec.data?.data || []);
+      setPrioridades(rPrio.data?.data || []);
       if (esps[0] && !nuevaCat.especialidadId) {
-        setNuevaCat((c) => ({ ...c, especialidadId: esps[0].id }));
-        setNuevoTec((t) => ({ ...t, especialidadId: esps[0].id }));
-      }
-
-      if (esAdmin) {
-        const rUsu = await apiClient.get('/usuarios');
-        setUsuarios(rUsu.data?.data?.usuarios || []);
+        setNuevaCat((prev) => ({ ...prev, especialidadId: String(esps[0].id) }));
       }
     } catch (err) {
       setError(extraerMensajeError(err));
@@ -51,7 +45,7 @@ export default function CatalogosPage() {
   }
 
   useEffect(() => {
-    cargarDatos();
+    cargarCatalogos();
   }, []);
 
   async function crearEspecialidad(e) {
@@ -59,22 +53,52 @@ export default function CatalogosPage() {
     setError('');
     setMensaje('');
     try {
-      await apiClient.post('/especialidades', { nombre: nuevaEsp });
+      await apiClient.post('/especialidades', { nombre: nuevaEsp.trim() });
       setNuevaEsp('');
-      setMensaje('Especialidad creada correctamente.');
-      cargarDatos();
+      setMensaje('Especialidad técnica agregada correctamente.');
+      await cargarCatalogos();
     } catch (err) {
       setError(extraerMensajeError(err));
     }
   }
 
-  async function eliminarEspecialidad(id) {
+  async function alternarEspecialidad(esp) {
     setError('');
     setMensaje('');
     try {
-      await apiClient.delete(`/especialidades/${id}`);
+      await apiClient.patch(`/especialidades/${esp.id}`, { activa: !esp.activa });
+      setMensaje(`Especialidad "${esp.nombre}" ${!esp.activa ? 'activada' : 'desactivada'}.`);
+      await cargarCatalogos();
+    } catch (err) {
+      setError(extraerMensajeError(err));
+    }
+  }
+
+  async function eliminarEspecialidad(esp) {
+    setError('');
+    setMensaje('');
+    try {
+      await apiClient.delete(`/especialidades/${esp.id}`);
       setMensaje('Especialidad eliminada.');
-      cargarDatos();
+      await cargarCatalogos();
+    } catch (err) {
+      setError(extraerMensajeError(err));
+    }
+  }
+
+  async function guardarPrioridad(idPrio) {
+    setError('');
+    setMensaje('');
+    const horas = Number(plazoHorasEdit);
+    if (!horas || horas <= 0) {
+      setError('El plazo objetivo debe ser un número entero positivo de horas.');
+      return;
+    }
+    try {
+      await apiClient.patch(`/prioridades/${idPrio}`, { plazoHoras: horas });
+      setEditPrioId(null);
+      setMensaje('Parámetro SLA actualizado correctamente.');
+      await cargarCatalogos();
     } catch (err) {
       setError(extraerMensajeError(err));
     }
@@ -86,48 +110,55 @@ export default function CatalogosPage() {
     setMensaje('');
     try {
       await apiClient.post('/categorias-servicio', {
-        nombre: nuevaCat.nombre,
+        nombre: nuevaCat.nombre.trim(),
         especialidadId: Number(nuevaCat.especialidadId),
       });
-      setNuevaCat({ ...nuevaCat, nombre: '' });
-      setMensaje('Categoría creada correctamente.');
-      cargarDatos();
+      setNuevaCat((prev) => ({ ...prev, nombre: '' }));
+      setMensaje('Categoría de servicio creada correctamente.');
+      await cargarCatalogos();
     } catch (err) {
       setError(extraerMensajeError(err));
     }
   }
 
-  async function crearCliente(e) {
+  async function guardarEdicionCategoria(e) {
     e.preventDefault();
+    if (!editCat) return;
     setError('');
     setMensaje('');
     try {
-      await apiClient.post('/clientes', {
-        ...nuevoCli,
-        sedeInicial: { nombre: 'Matriz', direccion: 'Guayaquil Centro' },
+      await apiClient.patch(`/categorias-servicio/${editCat.id}`, {
+        nombre: editCat.nombre.trim(),
+        especialidadId: Number(editCat.especialidadId),
+        activa: editCat.activa,
       });
-      setNuevoCli({ nombre: '', correo: '', razonSocial: '', identificacion: '', telefono: '' });
-      setMensaje('Cliente y sede inicial registrados.');
-      cargarDatos();
+      setEditCat(null);
+      setMensaje('Categoría actualizada correctamente.');
+      await cargarCatalogos();
     } catch (err) {
       setError(extraerMensajeError(err));
     }
   }
 
-  async function crearTecnico(e) {
-    e.preventDefault();
+  async function alternarCategoria(cat) {
     setError('');
     setMensaje('');
     try {
-      await apiClient.post('/tecnicos', {
-        nombre: nuevoTec.nombre,
-        correo: nuevoTec.correo,
-        cargaMaxima: Number(nuevoTec.cargaMaxima),
-        especialidadesIds: nuevoTec.especialidadId ? [Number(nuevoTec.especialidadId)] : [],
-      });
-      setNuevoTec({ ...nuevoTec, nombre: '', correo: '' });
-      setMensaje('Técnico registrado correctamente.');
-      cargarDatos();
+      await apiClient.patch(`/categorias-servicio/${cat.id}`, { activa: !cat.activa });
+      setMensaje(`Categoría "${cat.nombre}" ${!cat.activa ? 'activada' : 'desactivada'}.`);
+      await cargarCatalogos();
+    } catch (err) {
+      setError(extraerMensajeError(err));
+    }
+  }
+
+  async function eliminarCategoria(cat) {
+    setError('');
+    setMensaje('');
+    try {
+      await apiClient.delete(`/categorias-servicio/${cat.id}`);
+      setMensaje('Categoría eliminada.');
+      await cargarCatalogos();
     } catch (err) {
       setError(extraerMensajeError(err));
     }
@@ -135,38 +166,68 @@ export default function CatalogosPage() {
 
   return (
     <div>
-      <h1 style={{ fontSize: '1.45rem', marginBottom: '0.25rem' }}>Catálogos, Clientes, Técnicos y Usuarios</h1>
-      <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '1rem' }}>
-        Validación de duplicados (409) y protección de integridad referencial en borrados.
-      </p>
+      <div className="page-header">
+        <div>
+          <div className="page-kicker">Configuración operativa</div>
+          <h1 className="page-title">Catálogos técnicos y SLA</h1>
+          <p className="page-subtitle">
+            Acceso exclusivo del Administrador. Los parámetros configurados alimentan formularios y el cálculo de SLA.
+          </p>
+        </div>
+      </div>
 
       {error && <div className="alert alert-error">{error}</div>}
       {mensaje && <div className="alert alert-success">{mensaje}</div>}
 
-      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-        <button type="button" className={`btn ${tab === 'especialidades' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('especialidades')}>
-          Especialidades ({especialidades.length})
-        </button>
-        <button type="button" className={`btn ${tab === 'categorias' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('categorias')}>
-          Categorías ({categorias.length})
-        </button>
-        <button type="button" className={`btn ${tab === 'clientes' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('clientes')}>
-          Clientes y Sedes ({clientes.length})
-        </button>
-        <button type="button" className={`btn ${tab === 'tecnicos' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('tecnicos')}>
-          Técnicos ({tecnicos.length})
-        </button>
-        {esAdmin && (
-          <button type="button" className={`btn ${tab === 'usuarios' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('usuarios')}>
-            Usuarios ({usuarios.length})
-          </button>
-        )}
-      </div>
+      {/* Fila superior: Especialidades Técnicas + Parámetros SLA Configurables (Página 12) */}
+      <div className="grid-2" style={{ marginBottom: '1.25rem', alignItems: 'start' }}>
+        <div className="card" style={{ marginBottom: 0 }}>
+          <h3 className="card-title">Especialidades técnicas</h3>
+          <p className="card-subtitle">Áreas técnicas válidas para categorías y perfiles de especialistas.</p>
 
-      {tab === 'especialidades' && (
-        <div className="card">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginBottom: '1rem' }}>
+            {especialidades.map((esp) => (
+              <div
+                key={esp.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  padding: '0.65rem 0.85rem',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--bg-canvas)',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--petrol-900)' }}>{esp.nombre}</div>
+                  <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                    {esp._count?.categorias ?? 0} cat. &bull; {esp._count?.tecnicos ?? 0} téc.
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <span className={`badge ${esp.activa ? 'badge-ok' : 'badge-neutral'}`}>
+                    {esp.activa ? 'Activa' : 'Inactiva'}
+                  </span>
+                  {esAdmin && (
+                    <>
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => alternarEspecialidad(esp)}>
+                        {esp.activa ? 'Desactivar' : 'Activar'}
+                      </button>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => eliminarEspecialidad(esp)}>
+                        Eliminar
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
           {esAdmin && (
-            <form onSubmit={crearEspecialidad} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+            <form onSubmit={crearEspecialidad} style={{ display: 'flex', gap: '0.55rem' }}>
               <input
                 type="text"
                 className="form-control"
@@ -175,190 +236,242 @@ export default function CatalogosPage() {
                 onChange={(e) => setNuevaEsp(e.target.value)}
                 required
               />
-              <button type="submit" className="btn btn-primary">Agregar</button>
+              <button type="submit" className="btn btn-outline">
+                Agregar especialidad
+              </button>
             </form>
           )}
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Nombre</th>
-                <th>Categorías / Técnicos</th>
-                <th>Estado</th>
-                {esAdmin && <th>Acciones</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {especialidades.map((e) => (
-                <tr key={e.id}>
-                  <td>{e.id}</td>
-                  <td><strong>{e.nombre}</strong></td>
-                  <td>{e._count?.categorias || 0} cat. / {e._count?.tecnicos || 0} téc.</td>
-                  <td><span className={`badge ${e.activa ? 'badge-ok' : 'badge-neutral'}`}>{e.activa ? 'Activa' : 'Inactiva'}</span></td>
-                  {esAdmin && (
-                    <td>
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => eliminarEspecialidad(e.id)}>
-                        Eliminar
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
-      )}
 
-      {tab === 'categorias' && (
-        <div className="card">
-          {esAdmin && (
-            <form onSubmit={crearCategoria} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+        {/* Parámetros SLA configurables (Página 12) */}
+        <div className="card" style={{ marginBottom: 0 }}>
+          <h3 className="card-title">Parámetros SLA configurables</h3>
+          <p className="card-subtitle">Tiempos objetivo vigentes utilizados por el backend para calcular fechas límite.</p>
+
+          <div className="table-shell" style={{ marginBottom: 0 }}>
+            <div className="table-responsive">
+              <table className="sg-table">
+                <thead>
+                  <tr>
+                    <th>Prioridad</th>
+                    <th>Tiempo objetivo</th>
+                    <th>Unidad</th>
+                    <th>Estado</th>
+                    {esAdmin && <th>Acción</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {prioridades.map((p) => {
+                    const estaEditando = editPrioId === p.id;
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          <strong style={{ textTransform: 'capitalize', color: 'var(--petrol-900)' }}>
+                            {p.nombre}
+                          </strong>
+                        </td>
+                        <td className="mono" style={{ fontWeight: 700 }}>
+                          {estaEditando ? (
+                            <input
+                              type="number"
+                              min="1"
+                              className="form-control mono"
+                              style={{ width: 92, padding: '0.3rem 0.5rem' }}
+                              value={plazoHorasEdit}
+                              onChange={(e) => setPlazoHorasEdit(e.target.value)}
+                            />
+                          ) : (
+                            p.plazoHoras
+                          )}
+                        </td>
+                        <td>Horas</td>
+                        <td>
+                          <span className="badge badge-ok">Activo</span>
+                        </td>
+                        {esAdmin && (
+                          <td>
+                            {estaEditando ? (
+                              <div style={{ display: 'flex', gap: '0.35rem' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => guardarPrioridad(p.id)}
+                                >
+                                  Guardar
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  onClick={() => setEditPrioId(null)}
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => {
+                                  setEditPrioId(p.id);
+                                  setPlazoHorasEdit(String(p.plazoHoras));
+                                }}
+                              >
+                                Editar
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Categorías de Servicio (Página 12) */}
+      <div className="card" style={{ marginBottom: 0 }}>
+        <h3 className="card-title">Categorías de servicio</h3>
+        <p className="card-subtitle">Servicios técnicos ofertados, vinculados a su especialidad obligatoria.</p>
+
+        {esAdmin && (
+          <form
+            onSubmit={crearCategoria}
+            style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr auto', gap: '0.75rem', marginBottom: '1rem', alignItems: 'end' }}
+          >
+            <div>
+              <label className="form-label">Nueva categoría</label>
               <input
                 type="text"
                 className="form-control"
-                style={{ flex: 1 }}
-                placeholder="Nombre de categoría"
+                placeholder="Ej. Mantenimiento de Chillers"
                 value={nuevaCat.nombre}
                 onChange={(e) => setNuevaCat({ ...nuevaCat, nombre: e.target.value })}
                 required
               />
+            </div>
+            <div>
+              <label className="form-label">Especialidad vinculada</label>
               <select
                 className="form-control"
-                style={{ width: 240 }}
                 value={nuevaCat.especialidadId}
                 onChange={(e) => setNuevaCat({ ...nuevaCat, especialidadId: e.target.value })}
               >
                 {especialidades.map((esp) => (
-                  <option key={esp.id} value={esp.id}>{esp.nombre}</option>
+                  <option key={esp.id} value={esp.id}>
+                    {esp.nombre}
+                  </option>
                 ))}
               </select>
-              <button type="submit" className="btn btn-primary">Agregar Categoría</button>
-            </form>
-          )}
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Categoría</th>
-                <th>Especialidad</th>
-                <th>Solicitudes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {categorias.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.id}</td>
-                  <td><strong>{c.nombre}</strong></td>
-                  <td>{c.especialidad?.nombre}</td>
-                  <td>{c._count?.solicitudes || 0}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </div>
+            <button type="submit" className="btn btn-primary">
+              Agregar categoría
+            </button>
+          </form>
+        )}
 
-      {tab === 'clientes' && (
-        <div className="card">
-          {esAdmin && (
-            <form onSubmit={crearCliente} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.5rem', marginBottom: '1rem' }}>
-              <input className="form-control" placeholder="Razón Social *" value={nuevoCli.razonSocial} onChange={(e) => setNuevoCli({ ...nuevoCli, razonSocial: e.target.value })} required />
-              <input className="form-control" placeholder="RUC / Cédula *" value={nuevoCli.identificacion} onChange={(e) => setNuevoCli({ ...nuevoCli, identificacion: e.target.value })} required />
-              <input className="form-control" placeholder="Nombre Contacto *" value={nuevoCli.nombre} onChange={(e) => setNuevoCli({ ...nuevoCli, nombre: e.target.value })} required />
-              <input type="email" className="form-control" placeholder="Correo *" value={nuevoCli.correo} onChange={(e) => setNuevoCli({ ...nuevoCli, correo: e.target.value })} required />
-              <button type="submit" className="btn btn-primary">Registrar Cliente</button>
-            </form>
-          )}
-          <table>
-            <thead>
-              <tr>
-                <th>Razón Social</th>
-                <th>RUC / Identificación</th>
-                <th>Usuario Contacto</th>
-                <th>Sedes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {clientes.map((c) => (
-                <tr key={c.id}>
-                  <td><strong>{c.razonSocial}</strong></td>
-                  <td>{c.identificacion}</td>
-                  <td>{c.usuario?.nombre} ({c.usuario?.correo})</td>
-                  <td>{(c.sedes || []).map((s) => s.nombre).join(', ') || 'Sin sedes'}</td>
+        <div className="table-shell" style={{ marginBottom: '0.75rem' }}>
+          <div className="table-responsive">
+            <table className="sg-table">
+              <thead>
+                <tr>
+                  <th>Categoría</th>
+                  <th>Especialidad vinculada</th>
+                  <th>Relaciones</th>
+                  <th>Estado</th>
+                  {esAdmin && <th>Acción</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {tab === 'tecnicos' && (
-        <div className="card">
-          {esAdmin && (
-            <form onSubmit={crearTecnico} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.5rem', marginBottom: '1rem' }}>
-              <input className="form-control" placeholder="Nombre del técnico *" value={nuevoTec.nombre} onChange={(e) => setNuevoTec({ ...nuevoTec, nombre: e.target.value })} required />
-              <input type="email" className="form-control" placeholder="Correo *" value={nuevoTec.correo} onChange={(e) => setNuevoTec({ ...nuevoTec, correo: e.target.value })} required />
-              <select className="form-control" value={nuevoTec.especialidadId} onChange={(e) => setNuevoTec({ ...nuevoTec, especialidadId: e.target.value })}>
-                {especialidades.map((esp) => (
-                  <option key={esp.id} value={esp.id}>{esp.nombre}</option>
+              </thead>
+              <tbody>
+                {categorias.map((c) => (
+                  <tr key={c.id}>
+                    <td><strong style={{ color: 'var(--petrol-900)' }}>{c.nombre}</strong></td>
+                    <td>{c.especialidad?.nombre}</td>
+                    <td className="mono">{c._count?.solicitudes ?? 0} solicitud(es)</td>
+                    <td>
+                      <span className={`badge ${c.activa ? 'badge-ok' : 'badge-neutral'}`}>
+                        {c.activa ? 'Activa' : 'Inactiva'}
+                      </span>
+                    </td>
+                    {esAdmin && (
+                      <td>
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() =>
+                              setEditCat({
+                                id: c.id,
+                                nombre: c.nombre,
+                                especialidadId: String(c.especialidadId),
+                                activa: c.activa,
+                              })
+                            }
+                          >
+                            Editar
+                          </button>
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => alternarCategoria(c)}>
+                            {c.activa ? 'Desactivar' : 'Activar'}
+                          </button>
+                          <button type="button" className="btn btn-danger btn-sm" onClick={() => eliminarCategoria(c)}>
+                            Eliminar
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
                 ))}
-              </select>
-              <button type="submit" className="btn btn-primary">Registrar Técnico</button>
-            </form>
-          )}
-          <table>
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Correo</th>
-                <th>Especialidades</th>
-                <th>Carga Activa / Máx.</th>
-                <th>Disponibilidad</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tecnicos.map((t) => (
-                <tr key={t.id}>
-                  <td><strong>{t.usuario?.nombre}</strong></td>
-                  <td>{t.usuario?.correo}</td>
-                  <td>{(t.especialidades || []).map((e) => e.nombre).join(', ')}</td>
-                  <td>{t.cargaActual} / {t.cargaMaxima}</td>
-                  <td>
-                    <span className={`badge ${t.disponible ? 'badge-ok' : 'badge-warn'}`}>
-                      {t.disponible ? 'Disponible' : 'No disponible'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         </div>
-      )}
 
-      {tab === 'usuarios' && esAdmin && (
-        <div className="card">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Nombre</th>
-                <th>Correo</th>
-                <th>Rol</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {usuarios.map((u) => (
-                <tr key={u.id}>
-                  <td>{u.id}</td>
-                  <td><strong>{u.nombre}</strong></td>
-                  <td>{u.correo}</td>
-                  <td><span className="badge badge-rol">{u.rol?.nombre}</span></td>
-                  <td><span className={`badge ${u.activo ? 'badge-ok' : 'badge-danger'}`}>{u.activo ? 'Activo' : 'Inactivo'}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+          Los tiempos y catálogos se consultan en vivo desde la configuración vigente en PostgreSQL.
+        </p>
+      </div>
+
+      {/* Modal Editar Categoría */}
+      {editCat && (
+        <div className="modal-backdrop" onClick={() => setEditCat(null)}>
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ fontSize: '1.18rem', marginBottom: '1rem' }}>Editar categoría de servicio</h3>
+            <form onSubmit={guardarEdicionCategoria}>
+              <div className="form-group">
+                <label className="form-label">Nombre de categoría</label>
+                <input
+                  className="form-control"
+                  value={editCat.nombre}
+                  onChange={(e) => setEditCat({ ...editCat, nombre: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Especialidad vinculada</label>
+                <select
+                  className="form-control"
+                  value={editCat.especialidadId}
+                  onChange={(e) => setEditCat({ ...editCat, especialidadId: e.target.value })}
+                >
+                  {especialidades.map((esp) => (
+                    <option key={esp.id} value={esp.id}>
+                      {esp.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem', marginTop: '1rem' }}>
+                <button type="button" className="btn btn-outline" onClick={() => setEditCat(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  Guardar cambios
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>
