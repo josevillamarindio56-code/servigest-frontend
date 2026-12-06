@@ -1,7 +1,8 @@
 // Cliente HTTP centralizado con inyección automática de token JWT (I3 - Rubén García)
 import axios from 'axios';
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const rawApiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api').trim();
+export const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
