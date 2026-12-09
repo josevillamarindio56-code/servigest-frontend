@@ -105,7 +105,7 @@ export default function SolicitudesPage() {
 
       {/* Panel de Filtros Combinados (Página 5) */}
       <div className="card" style={{ padding: '1.1rem 1.25rem' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr 1fr 1fr auto', gap: '0.75rem', alignItems: 'end' }}>
+        <div className="filter-grid-solicitudes">
           <div>
             <label className="form-label">Buscar</label>
             <input
@@ -306,7 +306,7 @@ export default function SolicitudesPage() {
                   const sla = formatearSlaBadge(sol);
                   return (
                     <tr key={sol.id}>
-                      <td className="mono" style={{ fontWeight: 700, color: 'var(--petrol-900)' }}>
+                      <td className="mono" style={{ fontWeight: 700, color: 'var(--petrol-900)', whiteSpace: 'nowrap' }}>
                         {sol.codigo}
                       </td>
                       <td>

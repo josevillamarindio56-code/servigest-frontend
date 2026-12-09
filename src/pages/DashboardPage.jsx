@@ -386,7 +386,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="card" style={{ marginBottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        <div className="card" style={{ marginBottom: 0, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>
             <h3 className="card-title">Solicitudes recientes</h3>
             <p className="card-subtitle">Registros visibles según tu alcance de autorización.</p>
@@ -406,12 +406,13 @@ export default function DashboardPage() {
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        gap: '0.75rem',
+                        flexWrap: 'wrap',
+                        gap: '0.6rem',
                         padding: '0.7rem 0',
                         borderBottom: '1px solid var(--border)',
                       }}
                     >
-                      <div style={{ minWidth: 0 }}>
+                      <div style={{ minWidth: 0, flex: '1 1 170px' }}>
                         <div className="mono" style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--petrol-900)' }}>
                           {sol.codigo}
                         </div>

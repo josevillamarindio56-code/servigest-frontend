@@ -232,7 +232,7 @@ export default function AsignacionPage() {
         </div>
 
         <form onSubmit={confirmarAsignacion}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '1rem', alignItems: 'end' }}>
+          <div className="assign-submit-grid">
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label">Justificación obligatoria</label>
               <input

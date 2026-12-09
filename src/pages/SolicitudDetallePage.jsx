@@ -68,25 +68,68 @@ export default function SolicitudDetallePage() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
+  const [estadoSecciones, setEstadoSecciones] = useState({
+    asignaciones: { tipo: 'ok', mensaje: '' },
+    adjuntos: { tipo: 'ok', mensaje: '' },
+    peticiones: { tipo: 'ok', mensaje: '' },
+  });
+
+  function clasificarErrorSeccion(err, etiqueta) {
+    const status = err?.response?.status;
+    const texto = extraerMensajeError(err);
+    if (status === 403 || status === 404) {
+      return { tipo: 'restringido', mensaje: `Acceso restringido para ${etiqueta}: ${texto}` };
+    }
+    return { tipo: 'error', mensaje: `No se pudo cargar ${etiqueta}: ${texto}` };
+  }
 
   async function cargarTodo() {
     setCargando(true);
     setError('');
     try {
-      const [rSol, rHist, rAsig, rAdj, rPet] = await Promise.all([
+      const [rSol, rHist] = await Promise.all([
         apiClient.get(`/solicitudes/${id}`),
         apiClient.get(`/solicitudes/${id}/historial`),
-        apiClient.get(`/solicitudes/${id}/asignaciones`).catch(() => ({ data: { data: [] } })),
-        apiClient.get(`/solicitudes/${id}/adjuntos`).catch(() => ({ data: { data: [] } })),
-        apiClient.get(`/solicitudes/${id}/peticiones-reapertura`).catch(() => ({ data: { data: [] } })),
       ]);
       const sol = rSol.data?.data;
       setSolicitud(sol);
       setHistorial(rHist.data?.data || []);
-      setAsignaciones(rAsig.data?.data || []);
-      setAdjuntos(rAdj.data?.data || []);
-      setPeticiones(rPet.data?.data || sol?.peticionesReapertura || []);
       if (sol?.resolucion) setResolucion(sol.resolucion);
+
+      const [resAsig, resAdj, resPet] = await Promise.allSettled([
+        apiClient.get(`/solicitudes/${id}/asignaciones`),
+        apiClient.get(`/solicitudes/${id}/adjuntos`),
+        apiClient.get(`/solicitudes/${id}/peticiones-reapertura`),
+      ]);
+
+      const nuevosEstados = {
+        asignaciones: { tipo: 'ok', mensaje: '' },
+        adjuntos: { tipo: 'ok', mensaje: '' },
+        peticiones: { tipo: 'ok', mensaje: '' },
+      };
+
+      if (resAsig.status === 'fulfilled') {
+        setAsignaciones(resAsig.value.data?.data || []);
+      } else {
+        setAsignaciones([]);
+        nuevosEstados.asignaciones = clasificarErrorSeccion(resAsig.reason, 'asignaciones');
+      }
+
+      if (resAdj.status === 'fulfilled') {
+        setAdjuntos(resAdj.value.data?.data || []);
+      } else {
+        setAdjuntos([]);
+        nuevosEstados.adjuntos = clasificarErrorSeccion(resAdj.reason, 'evidencias adjuntas');
+      }
+
+      if (resPet.status === 'fulfilled') {
+        setPeticiones(resPet.value.data?.data || []);
+      } else {
+        setPeticiones([]);
+        nuevosEstados.peticiones = clasificarErrorSeccion(resPet.reason, 'peticiones de reapertura');
+      }
+
+      setEstadoSecciones(nuevosEstados);
     } catch (err) {
       setError(extraerMensajeError(err));
     } finally {
@@ -350,6 +393,19 @@ export default function SolicitudDetallePage() {
 
       {error && <div className="alert alert-error">{error}</div>}
       {mensaje && <div className="alert alert-success">{mensaje}</div>}
+      {estadoSecciones.asignaciones.tipo !== 'ok' && (
+        <div
+          className={`alert ${estadoSecciones.asignaciones.tipo === 'restringido' ? 'alert-warn' : 'alert-error'}`}
+          style={{ justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}
+        >
+          <span>{estadoSecciones.asignaciones.mensaje}</span>
+          {estadoSecciones.asignaciones.tipo === 'error' && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={cargarTodo}>
+              Reintentar
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Alerta visual de Solicitud Vencida y Bloqueo SLA */}
       {bloqueadaSla && (
@@ -599,12 +655,25 @@ export default function SolicitudDetallePage() {
       )}
 
       {/* Historial y evaluación de Peticiones de Reapertura */}
-      {peticiones.length > 0 && (
+      {(peticiones.length > 0 || estadoSecciones.peticiones.tipo !== 'ok') && (
         <div className="card">
           <h3 className="card-title">Peticiones de reapertura ({peticiones.length})</h3>
           <p className="card-subtitle">
             Control de peticiones enviadas por el Cliente y resoluciones de Coordinación / Administración.
           </p>
+          {estadoSecciones.peticiones.tipo !== 'ok' ? (
+            <div
+              className={`alert ${estadoSecciones.peticiones.tipo === 'restringido' ? 'alert-warn' : 'alert-error'}`}
+              style={{ justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: 0 }}
+            >
+              <span>{estadoSecciones.peticiones.mensaje}</span>
+              {estadoSecciones.peticiones.tipo === 'error' && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={cargarTodo}>
+                  Reintentar
+                </button>
+              )}
+            </div>
+          ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
             {peticiones.map((pet) => {
               const badgeCls =
@@ -681,6 +750,7 @@ export default function SolicitudDetallePage() {
               );
             })}
           </div>
+          )}
         </div>
       )}
 
@@ -733,7 +803,19 @@ export default function SolicitudDetallePage() {
             )}
           </div>
 
-          {adjuntos.length === 0 ? (
+          {estadoSecciones.adjuntos.tipo !== 'ok' ? (
+            <div
+              className={`alert ${estadoSecciones.adjuntos.tipo === 'restringido' ? 'alert-warn' : 'alert-error'}`}
+              style={{ justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: 0 }}
+            >
+              <span>{estadoSecciones.adjuntos.mensaje}</span>
+              {estadoSecciones.adjuntos.tipo === 'error' && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={cargarTodo}>
+                  Reintentar
+                </button>
+              )}
+            </div>
+          ) : adjuntos.length === 0 ? (
             <div className="empty-state" style={{ padding: '1.5rem 0.5rem' }}>
               No hay archivos adjuntos en esta solicitud.
             </div>
