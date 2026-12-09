@@ -1,5 +1,5 @@
 // Layout Empresarial ServiGest Ecuador — Navegación por Rol, Topbar, Campana SSE y Modal de Cierre
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -169,6 +169,32 @@ export default function Layout({ children }) {
   const [mostrarNotif, setMostrarNotif] = useState(false);
   const [mostrarModalSalir, setMostrarModalSalir] = useState(false);
 
+  // Cerrar drawer móvil y popover con Escape, cambio de ruta o redimensionado
+  useEffect(() => {
+    setMenuAbierto(false);
+    setMostrarNotif(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    function manejarKeyDown(e) {
+      if (e.key === 'Escape') {
+        setMenuAbierto(false);
+        setMostrarNotif(false);
+        setMostrarModalSalir(false);
+      }
+    }
+    function manejarResize() {
+      setMostrarNotif(false);
+      if (window.innerWidth > 820) setMenuAbierto(false);
+    }
+    window.addEventListener('keydown', manejarKeyDown);
+    window.addEventListener('resize', manejarResize);
+    return () => {
+      window.removeEventListener('keydown', manejarKeyDown);
+      window.removeEventListener('resize', manejarResize);
+    };
+  }, []);
+
   const rol = String(usuario?.rol || '').toLowerCase();
   const menuItems = obtenerMenuPorRol(rol);
   const tituloActual = obtenerTituloRuta(location.pathname, rol);
@@ -259,8 +285,8 @@ export default function Layout({ children }) {
             </button>
 
             <div className="breadcrumb">
-              <span>ServiGest</span>
-              <span>/</span>
+              <span className="breadcrumb-prefix">ServiGest</span>
+              <span className="breadcrumb-prefix">/</span>
               <strong>{tituloActual}</strong>
             </div>
           </div>
@@ -376,7 +402,7 @@ export default function Layout({ children }) {
               title="Ir a Mi perfil"
             >
               <div className="user-avatar-sm">{iniciales}</div>
-              <div style={{ lineHeight: 1.2 }}>
+              <div className="user-session-text" style={{ lineHeight: 1.2 }}>
                 <div style={{ fontSize: '0.83rem', fontWeight: 700, color: 'var(--petrol-900)' }}>
                   {usuario?.nombre}
                 </div>

@@ -187,7 +187,7 @@ export default function PerfilPage() {
               </span>
             </div>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              El estado visible refleja la confirmación real del canal Server-Sent Events (`/api/notificaciones/stream`) sin simulación.
+              El estado visible refleja la confirmación real del canal Server-Sent Events (<code className="mono">/api/notificaciones/stream</code>) sin simulación.
             </p>
           </div>
 

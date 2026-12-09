@@ -129,7 +129,7 @@ export default function UsuariosPage() {
 
       {/* Filtros (Página 13) */}
       <div className="card" style={{ padding: '1rem 1.25rem' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr auto', gap: '0.75rem', alignItems: 'end' }}>
+        <div className="filter-grid-usuarios">
           <div>
             <label className="form-label">Buscar usuario</label>
             <input

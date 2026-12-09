@@ -193,6 +193,7 @@ export default function CatalogosPage() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  flexWrap: 'wrap',
                   gap: '0.75rem',
                   padding: '0.65rem 0.85rem',
                   border: '1px solid var(--border)',
@@ -200,14 +201,14 @@ export default function CatalogosPage() {
                   background: 'var(--bg-canvas)',
                 }}
               >
-                <div>
+                <div style={{ minWidth: 0, flex: '1 1 160px' }}>
                   <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--petrol-900)' }}>{esp.nombre}</div>
                   <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
                     {esp._count?.categorias ?? 0} cat. &bull; {esp._count?.tecnicos ?? 0} téc.
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                   <span className={`badge ${esp.activa ? 'badge-ok' : 'badge-neutral'}`}>
                     {esp.activa ? 'Activa' : 'Inactiva'}
                   </span>
@@ -227,10 +228,11 @@ export default function CatalogosPage() {
           </div>
 
           {esAdmin && (
-            <form onSubmit={crearEspecialidad} style={{ display: 'flex', gap: '0.55rem' }}>
+            <form onSubmit={crearEspecialidad} style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
               <input
                 type="text"
                 className="form-control"
+                style={{ flex: '1 1 200px', minWidth: 0 }}
                 placeholder="Nueva especialidad (ej. Refrigeración Comercial)"
                 value={nuevaEsp}
                 onChange={(e) => setNuevaEsp(e.target.value)}
