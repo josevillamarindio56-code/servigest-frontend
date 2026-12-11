@@ -44,6 +44,15 @@ export function NotificationProvider({ children }) {
       es.addEventListener('conectado', () => {
         setEstadoSSE('connected');
       });
+      es.addEventListener('chat_ayuda', (ev) => {
+        setEstadoSSE('connected');
+        try {
+          const msg = JSON.parse(ev.data);
+          window.dispatchEvent(new CustomEvent('servigest:chat_ayuda', { detail: msg }));
+        } catch {
+          // ignorar formato inesperado
+        }
+      });
       es.addEventListener('notificacion', (ev) => {
         setEstadoSSE('connected');
         try {

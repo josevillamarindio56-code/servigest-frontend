@@ -191,6 +191,16 @@ export default function LoginPage() {
             </button>
           </form>
 
+          <div style={{ marginTop: '0.75rem' }}>
+            <Link
+              to="/registro"
+              className="btn btn-outline"
+              style={{ width: '100%', padding: '0.72rem 1rem', fontSize: '0.9rem', justifyContent: 'center', textDecoration: 'none' }}
+            >
+              Crear cuenta de cliente
+            </Link>
+          </div>
+
           <div className="auth-link-center">
             <Link to="/recuperar" className="auth-link-btn">
               ¿Olvidaste tu contraseña?

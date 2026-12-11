@@ -52,6 +52,16 @@ export function AuthProvider({ children }) {
     return datosUsuario;
   }
 
+  async function registrar(datos) {
+    const res = await apiClient.post('/auth/registro', datos);
+    const { token: nuevoToken, usuario: datosUsuario } = res.data.data;
+    localStorage.setItem('servigest_token', nuevoToken);
+    localStorage.setItem('servigest_usuario', JSON.stringify(datosUsuario));
+    setToken(nuevoToken);
+    setUsuario(datosUsuario);
+    return datosUsuario;
+  }
+
   async function logout() {
     try {
       await apiClient.post('/auth/logout');
@@ -82,6 +92,7 @@ export function AuthProvider({ children }) {
         autenticado: Boolean(usuario && token),
         cargando,
         login,
+        registrar,
         logout,
         recargarPerfil,
       }}

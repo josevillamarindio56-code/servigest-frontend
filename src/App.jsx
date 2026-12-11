@@ -7,6 +7,8 @@ import ProtectedRoute from './routes/ProtectedRoute';
 import Layout from './components/Layout';
 
 import LoginPage from './pages/LoginPage';
+import RegistroPage from './pages/RegistroPage';
+import ReservasPage from './pages/ReservasPage';
 import RecuperarPasswordPage from './pages/RecuperarPasswordPage';
 import RestablecerPasswordPage from './pages/RestablecerPasswordPage';
 import DashboardPage from './pages/DashboardPage';
@@ -29,6 +31,7 @@ export default function App() {
           <Routes>
             {/* Pantallas Públicas (01, 02, 03) */}
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/registro" element={<RegistroPage />} />
             <Route path="/recuperar" element={<RecuperarPasswordPage />} />
             <Route path="/restablecer" element={<RestablecerPasswordPage />} />
 
@@ -167,6 +170,18 @@ export default function App() {
                 <ProtectedRoute rolesPermitidos={['administrador']}>
                   <Layout>
                     <UsuariosPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Módulo de Reservas e Historial de Reservas */}
+            <Route
+              path="/reservas"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <ReservasPage />
                   </Layout>
                 </ProtectedRoute>
               }
