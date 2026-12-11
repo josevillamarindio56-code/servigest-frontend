@@ -77,29 +77,33 @@ export default function RegistroPage() {
   }
 
   return (
-    <div className="login-page">
-      <section className="login-banner">
-        <img src={loginBanner} alt="" className="login-banner-img" aria-hidden="true" />
-        <div className="login-banner-overlay" />
-
-        <div className="login-banner-content">
-          <div className="login-banner-brand">
-            <BrandLogo variant="dark" height={42} />
+    <div className="login-split-root">
+      <section
+        className="login-banner-panel"
+        style={{ backgroundImage: `url(${loginBanner})` }}
+        aria-label="Registro ServiGest Ecuador"
+      >
+        <div className="login-banner-inner">
+          <div className="login-banner-logo">
+            <BrandLogo variant="dark" height={54} />
           </div>
 
-          <div className="login-banner-copy">
-            <h1 className="login-headline">
-              Registra tu empresa y
-              <span className="login-headline-accent"> gestiona tus servicios.</span>
+          <div className="login-banner-hero">
+            <h1 className="login-banner-title">
+              Registra tu empresa
+              <span className="accent">y gestiona tus servicios.</span>
             </h1>
-            <div className="login-headline-rule" />
-            <p className="login-subcopy">
+
+            <div className="login-banner-divider" />
+
+            <p className="login-banner-desc">
               Crea tu cuenta institucional de cliente para registrar solicitudes, agendar reservas técnicas y seguir acuerdos SLA en tiempo real.
             </p>
-            <ul className="login-features">
+
+            <ul className="login-banner-features">
               <li>
                 <span className="login-feature-icon" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                   </svg>
                 </span>
@@ -107,7 +111,7 @@ export default function RegistroPage() {
               </li>
               <li>
                 <span className="login-feature-icon" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
                     <rect x="3" y="4" width="18" height="18" rx="2" />
                     <line x1="16" y1="2" x2="16" y2="6" />
                     <line x1="8" y1="2" x2="8" y2="6" />
@@ -118,7 +122,7 @@ export default function RegistroPage() {
               </li>
               <li>
                 <span className="login-feature-icon" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                   </svg>
                 </span>
@@ -142,7 +146,7 @@ export default function RegistroPage() {
       <main className="login-form-panel">
         <div className="auth-card auth-card-wide">
           <div className="auth-card-logo">
-            <BrandLogo variant="light" height={42} />
+            <BrandLogo variant="light" height={40} />
           </div>
 
           <h2 className="auth-card-title">Crear cuenta de cliente</h2>
